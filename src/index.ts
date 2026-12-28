@@ -1,4 +1,4 @@
-const INDEX_HTML = "";
+const INDEX_HTML_GZIP = "";
 
 const enc = new TextEncoder();
 const SESSION_COOKIE = "ml_session";
@@ -23,6 +23,7 @@ function unb64(s) {
   return Uint8Array.from(bin,c=>c.charCodeAt(0));
 }
 function random() { const b=new Uint8Array(32); crypto.getRandomValues(b); return b64(b); }
+function htmlStream() { return new Blob([unb64(INDEX_HTML_GZIP)]).stream().pipeThrough(new DecompressionStream("gzip")); }
 function readCookie(req,name) {
   const row=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="));
   return row?row.slice(name.length+1):null;
@@ -98,7 +99,7 @@ export default {
   async fetch(request,env) {
     if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"content-type"}});
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/")return new Response(INDEX_HTML,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
+    if(request.method==="GET"&&url.pathname==="/")return new Response(htmlStream(),{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     if(request.method==="GET"&&url.pathname==="/api/health")return json({ok:true,service:"aifiliados",stage:"marketplace-oauth-search",oauthConfigured:configured(env)});
     if(request.method==="GET"&&url.pathname==="/api/connection/status") {
       if(!configured(env))return json({connected:false,error:"oauth_not_configured"},503);

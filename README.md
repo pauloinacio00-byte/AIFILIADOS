@@ -70,3 +70,8 @@ Adicionar autenticação, persistência e isolamento por usuário. Separar:
 - Registrar origem e data de atualização dos dados do produto.
 - Mostrar quando preço ou disponibilidade não foram atualizados recentemente.
 - Não publicar automaticamente em mensageiros neste primeiro corte.
+
+
+## Extensão Brave
+
+A extensão em `extension/` lê ofertas da Central de Afiliados já aberta no Brave, aplica uma categoria do filtro da página e prepara uma arte PNG com legenda para WhatsApp. Consulte [extension/README.md](extension/README.md) para instalar e usar. O envio da imagem e da mensagem é manual.

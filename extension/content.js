@@ -1,3 +1,5 @@
+if(!globalThis.__AIFILIADOS_CONTENT_READY__){
+globalThis.__AIFILIADOS_CONTENT_READY__=true;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function visible(element){const r=element.getBoundingClientRect(),s=getComputedStyle(element);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"}
 function exactVisibleText(label){
@@ -53,3 +55,5 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
     sendResponse({ok:true,offers:collectVisibleOffers(message.category||"Página atual")});
   }
 });
+
+}

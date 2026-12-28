@@ -39,7 +39,7 @@ interface OfferCandidate {
   availableQuantity: number | null;
   soldQuantity: number | null;
   affiliateLink: null;
-  affiliateLinkStatus: "requires_official_affiliate_link";
+  affiliateLinkStatus: "requires_user_account_link";
 }
 
 const corsHeaders = {
@@ -89,7 +89,7 @@ function normalize(item: MarketplaceSearchResult): OfferCandidate {
       typeof item.available_quantity === "number" ? item.available_quantity : null,
     soldQuantity: typeof item.sold_quantity === "number" ? item.sold_quantity : null,
     affiliateLink: null,
-    affiliateLinkStatus: "requires_official_affiliate_link",
+    affiliateLinkStatus: "requires_user_account_link",
   };
 }
 
@@ -140,7 +140,7 @@ export default {
         total: payload.paging?.total ?? offers.length,
         offers,
         affiliateLinkNotice:
-          "Links de afiliado ainda precisam ser vinculados pelo fluxo oficial da conta.",
+          "Cada usuário deverá vincular o próprio link afiliado antes de publicar.",
       });
     } catch {
       return json({ error: "marketplace_unavailable" }, 502);

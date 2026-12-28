@@ -132,7 +132,7 @@ export default {
       if(request.headers.get("origin")!==url.origin)return json({error:"origin_not_allowed"},403);
       const uid=configured(env)?await session(request,env.MERCADO_LIVRE_API):null;
       if(uid)await env.ML_TOKENS.delete("ml:account:"+uid);
-      return new Response(JSON.stringify({connected:false}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":setCookie(SESSION_COOKIE,"",0)});
+      return new Response(JSON.stringify({connected:false}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":setCookie(SESSION_COOKIE,"",0)}});
     }
     if(request.method!=="GET"||url.pathname!=="/api/offers/search")return json({error:"not_found"},404);
     if(!configured(env))return json({error:"oauth_not_configured"},503);

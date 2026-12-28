@@ -6,6 +6,7 @@ interface MarketplaceSearchResult {
   currency_id: string;
   permalink: string;
   thumbnail: string;
+  secure_thumbnail?: string;
   category_id: string;
   condition: string;
   seller?: { id?: number; nickname?: string };
@@ -14,11 +15,23 @@ interface MarketplaceSearchResult {
   sold_quantity?: number;
 }
 
+interface MarketplaceSearchOption {
+  id: string;
+  name: string;
+}
+
 interface MarketplaceSearchResponse {
   site_id?: string;
   query?: string;
   results?: MarketplaceSearchResult[];
-  paging?: { total?: number };
+  paging?: { total?: number; offset?: number; limit?: number };
+  available_sorts?: MarketplaceSearchOption[];
+  available_filters?: Array<{
+    id: string;
+    name: string;
+    type?: string;
+    values?: Array<{ id: string; name: string; results?: number }>;
+  }>;
 }
 
 interface OfferCandidate {
@@ -59,6 +72,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+function parseInteger(value: string | null, fallback: number): number | null {
+  if (value === null || value.trim() === "") return fallback;
+  if (!/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
 function normalize(item: MarketplaceSearchResult): OfferCandidate {
   const originalPrice =
     typeof item.original_price === "number" && item.original_price > item.price
@@ -79,7 +99,7 @@ function normalize(item: MarketplaceSearchResult): OfferCandidate {
     discountPercent,
     currency: item.currency_id,
     productUrl: item.permalink,
-    imageUrl: item.thumbnail,
+    imageUrl: item.secure_thumbnail ?? item.thumbnail,
     categoryId: item.category_id,
     condition: item.condition,
     sellerId: item.seller?.id ?? null,
@@ -109,17 +129,42 @@ export default {
     }
 
     const query = url.searchParams.get("q")?.trim() ?? "";
-    if (query.length < 2) {
-      return json({ error: "query_too_short", minimumLength: 2 }, 400);
+    if (query.length < 2 || query.length > 120) {
+      return json({ error: "invalid_query", minimumLength: 2, maximumLength: 120 }, 400);
+    }
+
+    const limit = parseInteger(url.searchParams.get("limit"), 50);
+    const offset = parseInteger(url.searchParams.get("offset"), 0);
+    if (limit === null || limit < 1 || limit > 50) {
+      return json({ error: "invalid_limit", minimum: 1, maximum: 50 }, 400);
+    }
+    if (offset === null || offset < 0 || offset > 1000) {
+      return json({ error: "invalid_offset", minimum: 0, maximum: 1000 }, 400);
+    }
+
+    const sort = url.searchParams.get("sort");
+    if (sort && !["relevance", "price_asc", "price_desc"].includes(sort)) {
+      return json({ error: "invalid_sort", allowed: ["relevance", "price_asc", "price_desc"] }, 400);
+    }
+
+    const categoryId = url.searchParams.get("category")?.trim();
+    const freeShipping = url.searchParams.get("free_shipping");
+    if (freeShipping !== null && freeShipping !== "true" && freeShipping !== "false") {
+      return json({ error: "invalid_free_shipping", allowed: ["true", "false"] }, 400);
     }
 
     const apiUrl = new URL("https://api.mercadolibre.com/sites/MLB/search");
     apiUrl.searchParams.set("q", query);
-    apiUrl.searchParams.set("limit", "50");
+    apiUrl.searchParams.set("limit", String(limit));
+    apiUrl.searchParams.set("offset", String(offset));
+    if (categoryId) apiUrl.searchParams.set("category", categoryId);
+    if (sort && sort !== "relevance") apiUrl.searchParams.set("sort", sort);
+    if (freeShipping === "true") apiUrl.searchParams.set("shipping_cost", "free");
 
     try {
       const response = await fetch(apiUrl, {
         headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!response.ok) {
@@ -137,7 +182,9 @@ export default {
 
       return json({
         query,
-        total: payload.paging?.total ?? offers.length,
+        paging: payload.paging ?? { total: offers.length, offset, limit },
+        availableSorts: payload.available_sorts ?? [],
+        availableFilters: payload.available_filters ?? [],
         offers,
         affiliateLinkNotice:
           "Cada usuário deverá vincular o próprio link afiliado antes de publicar.",

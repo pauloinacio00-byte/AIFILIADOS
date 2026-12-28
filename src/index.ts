@@ -120,13 +120,18 @@ export default {
       const code=url.searchParams.get("code");if(!code||!configured(env))return go("/?ml=configuration_error",[clear]);
       try {
         const r=await tokenRequest(new URLSearchParams({grant_type:"authorization_code",client_id:env.MERCADO_LIVRE_APP_ID,client_secret:env.MERCADO_LIVRE_API,code,redirect_uri:env.MERCADO_LIVRE_REDIRECT_URI}));
-        if(!r.ok)return go("/?ml=exchange_failed",[clear]);
-        const x=await r.json();if(!x.access_token||!x.refresh_token||!x.user_id)return go("/?ml=exchange_failed",[clear]);
+        if(!r.ok){
+          let failure={};try{failure=await r.json()}catch{}
+          const allowed=["invalid_client","invalid_grant","invalid_scope","unauthorized_client","unsupported_grant_type"];
+          const reason=allowed.includes(failure.error)?failure.error:"exchange_failed";
+          return go("/?ml=exchange_failed&reason="+reason,[clear]);
+        }
+        const x=await r.json();if(!x.access_token||!x.refresh_token||!x.user_id)return go("/?ml=exchange_failed&reason=missing_token_fields",[clear]);
         const uid=String(x.user_id);
         await saveTokens(env,uid,{userId:uid,accessToken:x.access_token,refreshToken:x.refresh_token,expiresAt:Date.now()+Number(x.expires_in||0)*1000});
         const signed=await sign({uid,exp:Date.now()+7*86400000},env.MERCADO_LIVRE_API);
         return go("/?ml=connected",[clear,setCookie(SESSION_COOKIE,signed,604800)]);
-      } catch { return go("/?ml=exchange_failed",[clear]); }
+      } catch { return go("/?ml=exchange_failed&reason=exchange_failed",[clear]); }
     }
     if(request.method==="POST"&&url.pathname==="/oauth/disconnect") {
       if(request.headers.get("origin")!==url.origin)return json({error:"origin_not_allowed"},403);

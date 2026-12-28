@@ -7,11 +7,10 @@
     "default_title": "AIFILIADOS · Buscar ofertas",
     "default_popup": "popup.html"
   },
-  "permissions": ["storage"],
-  "host_permissions": ["https://api.mercadolibre.com/*"],
-  "icons": {
-    "16": "icons/icon16.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  }
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.mercadolibre.com/*"
+  ]
 }

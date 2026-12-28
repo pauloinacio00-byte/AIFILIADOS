@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "AIFILIADOS · Ofertas",
+  "version": "0.1.0",
+  "description": "Pesquise ofertas públicas do Mercado Livre e prepare mensagens para compartilhar manualmente no WhatsApp.",
+  "action": {
+    "default_title": "AIFILIADOS · Buscar ofertas",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.mercadolibre.com/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

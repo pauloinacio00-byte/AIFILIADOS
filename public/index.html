@@ -49,7 +49,11 @@
       connectLink.hidden=connected;disconnectButton.hidden=!connected;
       const result=new URLSearchParams(location.search).get("ml");
       if(result==="connected"&&connected)connectionStatusNode.textContent="Conta Mercado Livre conectada com sucesso.";
-      else if(result)connectionStatusNode.textContent="Não foi possível conectar. Confira a configuração OAuth no DevCenter e tente novamente.";
+      else if(result==="exchange_failed"){
+        const reason=new URLSearchParams(location.search).get("reason");
+        const messages={invalid_client:"O Mercado Livre rejeitou o Client ID ou Client Secret. Confirme que pertencem ao mesmo aplicativo.",invalid_grant:"O código expirou ou o redirect OAuth divergiu. Inicie a conexão novamente.",invalid_scope:"As permissões OAuth configuradas no DevCenter não foram aceitas.",unauthorized_client:"O aplicativo ou a autorização não está habilitado para esta conta.",unsupported_grant_type:"O fluxo OAuth configurado não foi aceito pelo Mercado Livre.",missing_token_fields:"A resposta de autorização veio sem os tokens esperados."};
+        connectionStatusNode.textContent=messages[reason]||"A troca do código por token falhou. Tente novamente.";
+      }else if(result)connectionStatusNode.textContent="A autorização não foi concluída. Confira o DevCenter e tente novamente.";
       if(result)history.replaceState(null,"",location.pathname);
     }catch{connectionStatusNode.textContent="Não foi possível verificar a conexão."}
   }

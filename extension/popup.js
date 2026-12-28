@@ -84,7 +84,13 @@ loadButton.addEventListener("click",async()=>{
   try{
     const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
     if(!tab?.id)throw new Error("Não encontrei uma aba ativa.");
-    const result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category});
+    let result;
+    try{
+      result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category});
+    }catch{
+      await chrome.scripting.executeScript({target:{tabId:tab.id},files:["content.js"]});
+      result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category});
+    }
     if(!result?.ok)throw new Error(result?.error||"Não consegui ler esta página.");
     const offers=result.offers||[];
     if(!offers.length){status("A categoria foi aplicada, mas não encontrei cartões de oferta visíveis. Role a página e tente novamente.");return}

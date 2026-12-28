@@ -11,6 +11,20 @@
     "storage"
   ],
   "host_permissions": [
-    "https://api.mercadolibre.com/*"
+    "https://mercadolivre.com.br/afiliados/*",
+    "https://www.mercadolivre.com.br/afiliados/*",
+    "https://http2.mlstatic.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://mercadolivre.com.br/afiliados/*",
+        "https://www.mercadolivre.com.br/afiliados/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
   ]
 }

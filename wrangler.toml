@@ -1,7 +1,15 @@
-name = "aifiliados"
+name = "aifiliados-preview"
 main = "src/index.ts"
 compatibility_date = "2026-12-28"
 
 [assets]
 directory = "./public"
 run_worker_first = ["/api/*"]
+
+[vars]
+MERCADO_LIVRE_APP_ID = "2205045355598378"
+MERCADO_LIVRE_REDIRECT_URI = "https://aifiliados-preview.haxs.workers.dev/oauth/callback"
+
+[[kv_namespaces]]
+binding = "ML_TOKENS"
+id = "e30a3b2b3d2746b7b1424f2b22c7d8d7"

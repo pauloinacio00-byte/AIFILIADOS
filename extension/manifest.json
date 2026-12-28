@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AIFILIADOS · Ofertas",
   "version": "0.1.0",
-  "description": "Pesquise ofertas públicas do Mercado Livre e prepare mensagens para compartilhar manualmente no WhatsApp.",
+  "description": "Leia ofertas da Central de Afiliados do Mercado Livre e prepare arte e legenda para WhatsApp.",
   "action": {
     "default_title": "AIFILIADOS · Buscar ofertas",
     "default_popup": "popup.html"

@@ -3,6 +3,7 @@ const INDEX_HTML_GZIP = "";
 const enc = new TextEncoder();
 const SESSION_COOKIE = "ml_session";
 const STATE_COOKIE = "ml_oauth_state";
+const PKCE_COOKIE = "ml_oauth_pkce";
 const AUTH_URL = "https://auth.mercadolivre.com.br/authorization";
 const TOKEN_URL = "https://api.mercadolibre.com/oauth/token";
 
@@ -108,30 +109,33 @@ export default {
     }
     if(request.method==="GET"&&url.pathname==="/oauth/connect") {
       if(!configured(env))return json({error:"oauth_not_configured"},503);
-      const state=random(),target=new URL(AUTH_URL);
+      const state=random(),verifier=random(),target=new URL(AUTH_URL);
+      const challenge=b64(await crypto.subtle.digest("SHA-256",enc.encode(verifier)));
       target.searchParams.set("response_type","code");target.searchParams.set("client_id",env.MERCADO_LIVRE_APP_ID);
       target.searchParams.set("redirect_uri",env.MERCADO_LIVRE_REDIRECT_URI);target.searchParams.set("state",state);
-      return go(target.toString(),[setCookie(STATE_COOKIE,state,600)]);
+      target.searchParams.set("code_challenge",challenge);target.searchParams.set("code_challenge_method","S256");
+      return go(target.toString(),[setCookie(STATE_COOKIE,state,600),setCookie(PKCE_COOKIE,verifier,600)]);
     }
     if(request.method==="GET"&&url.pathname==="/oauth/callback") {
-      const state=url.searchParams.get("state"),expected=readCookie(request,STATE_COOKIE),clear=setCookie(STATE_COOKIE,"",0);
-      if(!state||!expected||state!==expected)return go("/?ml=state_error",[clear]);
-      if(url.searchParams.has("error"))return go("/?ml=authorization_failed",[clear]);
-      const code=url.searchParams.get("code");if(!code||!configured(env))return go("/?ml=configuration_error",[clear]);
+      const state=url.searchParams.get("state"),expected=readCookie(request,STATE_COOKIE),verifier=readCookie(request,PKCE_COOKIE);
+      const clearState=setCookie(STATE_COOKIE,"",0),clearPkce=setCookie(PKCE_COOKIE,"",0),clear=[clearState,clearPkce];
+      if(!state||!expected||state!==expected||!verifier)return go("/?ml=state_error",clear);
+      if(url.searchParams.has("error"))return go("/?ml=authorization_failed",clear);
+      const code=url.searchParams.get("code");if(!code||!configured(env))return go("/?ml=configuration_error",clear);
       try {
-        const r=await tokenRequest(new URLSearchParams({grant_type:"authorization_code",client_id:env.MERCADO_LIVRE_APP_ID,client_secret:env.MERCADO_LIVRE_API,code,redirect_uri:env.MERCADO_LIVRE_REDIRECT_URI}));
+        const r=await tokenRequest(new URLSearchParams({grant_type:"authorization_code",client_id:env.MERCADO_LIVRE_APP_ID,client_secret:env.MERCADO_LIVRE_API,code,redirect_uri:env.MERCADO_LIVRE_REDIRECT_URI,code_verifier:verifier}));
         if(!r.ok){
           let failure={};try{failure=await r.json()}catch{}
           const allowed=["invalid_client","invalid_grant","invalid_scope","unauthorized_client","unsupported_grant_type"];
           const reason=allowed.includes(failure.error)?failure.error:"exchange_failed";
-          return go("/?ml=exchange_failed&reason="+reason,[clear]);
+          return go("/?ml=exchange_failed&reason="+reason,clear);
         }
-        const x=await r.json();if(!x.access_token||!x.refresh_token||!x.user_id)return go("/?ml=exchange_failed&reason=missing_token_fields",[clear]);
+        const x=await r.json();if(!x.access_token||!x.refresh_token||!x.user_id)return go("/?ml=exchange_failed&reason=missing_token_fields",clear);
         const uid=String(x.user_id);
         await saveTokens(env,uid,{userId:uid,accessToken:x.access_token,refreshToken:x.refresh_token,expiresAt:Date.now()+Number(x.expires_in||0)*1000});
         const signed=await sign({uid,exp:Date.now()+7*86400000},env.MERCADO_LIVRE_API);
-        return go("/?ml=connected",[clear,setCookie(SESSION_COOKIE,signed,604800)]);
-      } catch { return go("/?ml=exchange_failed&reason=exchange_failed",[clear]); }
+        return go("/?ml=connected",[...clear,setCookie(SESSION_COOKIE,signed,604800)]);
+      } catch { return go("/?ml=exchange_failed&reason=exchange_failed",clear); }
     }
     if(request.method==="POST"&&url.pathname==="/oauth/disconnect") {
       if(request.headers.get("origin")!==url.origin)return json({error:"origin_not_allowed"},403);

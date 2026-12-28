@@ -1,104 +1,95 @@
-const form=document.querySelector("#search-form");
-const queryInput=document.querySelector("#query");
-const categoryInput=document.querySelector("#category");
-const freeShippingInput=document.querySelector("#free-shipping");
-const searchButton=document.querySelector("#search-button");
+const categories=[
+  "Recomendações","Pet Shop","Casa, Móveis e Decoração","Esportes e Fitness","Ferramentas","Informática",
+  "Festas e Lembrancinhas","Livros, Revistas e Comics","Beleza e Cuidado Pessoal","Celulares e Telefones",
+  "Câmeras e Acessórios","Acessórios para Veículos","Construção","Bebês","Arte, Papelaria e Armarinho",
+  "Games","Instrumentos Musicais","Eletrodomésticos","Calçados, Roupas e Bolsas","Brinquedos e Hobbies",
+  "Eletrônicos, Áudio e Vídeo","Saúde","Indústria e Comércio","Joias e Relógios"
+];
+const categorySelect=document.querySelector("#category");
+const loadButton=document.querySelector("#load-button");
 const statusNode=document.querySelector("#status");
 const resultsNode=document.querySelector("#results");
-
-const savedLinksKey="affiliateLinks";
-let savedLinks={};
-
-function money(value,currency="BRL"){
-  try{return new Intl.NumberFormat("pt-BR",{style:"currency",currency}).format(value)}
-  catch{return "R$ "+Number(value||0).toFixed(2).replace(".",",")}
+const storageKey="affiliateLinks";
+let affiliateLinks={};
+for(const name of categories){const option=document.createElement("option");option.value=name;option.textContent=name;categorySelect.append(option)}
+categorySelect.value="Recomendações";
+chrome.storage.local.get([storageKey],value=>affiliateLinks=value[storageKey]||{});
+function status(message,error=false){statusNode.textContent=message;statusNode.classList.toggle("error",error)}
+function money(price){return typeof price==="number"?new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(price):String(price||"Preço na página")}
+function make(tag,className,text){const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el}
+function wrapText(ctx,text,x,y,maxWidth,lineHeight,maxLines=3){
+  const words=String(text||"Oferta Mercado Livre").split(/\s+/);let line="",lines=[];
+  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word}else line=test}
+  if(line)lines.push(line);lines=lines.slice(0,maxLines);
+  if(lines.length===maxLines&&words.join(" ").length>lines.join(" ").length)lines[maxLines-1]=lines[maxLines-1].replace(/[.,;:!?]?$/,"")+"…";
+  lines.forEach((item,index)=>ctx.fillText(item,x,y+index*lineHeight));
 }
-function setStatus(message,isError=false){
-  statusNode.textContent=message;
-  statusNode.classList.toggle("error",isError);
-}
-function appendText(parent,tag,className,text){
-  const node=document.createElement(tag);
-  if(className)node.className=className;
-  node.textContent=text;
-  parent.append(node);
-  return node;
-}
-function shareText(item,affiliateUrl){
-  const price=money(item.price,item.currency_id||"BRL");
-  return `🛍️ ${item.title}\n💰 ${price}${item.shipping?.free_shipping?"\n🚚 Frete grátis":""}\n🔗 ${affiliateUrl}\n\nPreço e disponibilidade podem mudar.`;
-}
-function renderItem(item){
-  const article=document.createElement("article");
-  article.className="product";
-  if(item.thumbnail){
-    const image=document.createElement("img");
-    image.src=item.thumbnail.replace(/^http:/,"https:");
-    image.alt="";
-    image.loading="lazy";
-    image.onerror=()=>{const fallback=document.createElement("div");fallback.className="no-image";fallback.textContent="Imagem indisponível";image.replaceWith(fallback)};
-    article.append(image);
-  }else{
-    const fallback=document.createElement("div");fallback.className="no-image";fallback.textContent="Sem imagem";article.append(fallback);
+async function createArtwork(item){
+  const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1080;
+  const ctx=canvas.getContext("2d");
+  const bg=ctx.createLinearGradient(0,0,1080,1080);bg.addColorStop(0,"#10131b");bg.addColorStop(1,"#202a38");ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1080);
+  ctx.fillStyle="#a9f078";ctx.beginPath();ctx.roundRect(72,58,58,58,17);ctx.fill();
+  ctx.fillStyle="#182211";ctx.font="900 34px Arial";ctx.textAlign="center";ctx.fillText("A",101,98);
+  ctx.textAlign="left";ctx.fillStyle="#f5f7fa";ctx.font="700 29px Arial";ctx.fillText("AIFILIADOS",151,86);
+  ctx.fillStyle="#a9f078";ctx.font="700 21px Arial";ctx.fillText(String(item.category||"OFERTA").toLocaleUpperCase("pt-BR"),72,167);
+  ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(72,205,936,500,28);ctx.fill();
+  if(item.imageUrl){
+    try{
+      const response=await fetch(item.imageUrl,{mode:"cors"});
+      if(response.ok){const image=await createImageBitmap(await response.blob());const scale=Math.min(860/image.width,440/image.height);const w=image.width*scale,h=image.height*scale;ctx.drawImage(image,(1080-w)/2,235+(440-h)/2,w,h);image.close()}
+    }catch{}
   }
-  const details=document.createElement("div");
-  details.className="details";
-  appendText(details,"h2","title",item.title||"Anúncio Mercado Livre");
-  const priceRow=document.createElement("div");
-  appendText(priceRow,"span","price",money(item.price,item.currency_id||"BRL"));
-  if(item.original_price&&Number(item.original_price)>Number(item.price)){
-    appendText(priceRow,"span","old",money(item.original_price,item.currency_id||"BRL"));
-  }
-  details.append(priceRow);
-  if(item.shipping?.free_shipping)appendText(details,"div","shipping","Frete grátis");
-  const label=document.createElement("label");
-  label.className="affiliate-label";
-  label.textContent="Seu link afiliado";
-  const row=document.createElement("div");row.className="affiliate";
-  const input=document.createElement("input");
-  input.type="url";input.placeholder="Cole o link gerado no Mercado Livre";input.value=savedLinks[item.id]||"";
-  input.setAttribute("aria-label","Link afiliado para "+(item.title||"produto"));
-  input.addEventListener("input",()=>{
-    savedLinks[item.id]=input.value.trim();
-    chrome.storage.local.set({[savedLinksKey]:savedLinks});
-  });
-  const button=document.createElement("button");
-  button.type="button";button.className="share";button.textContent="WhatsApp";
-  button.addEventListener("click",()=>{
-    const affiliateUrl=input.value.trim();
-    if(!affiliateUrl){input.focus();setStatus("Cole o link afiliado desta oferta antes de preparar a mensagem.",true);return}
-    let parsed;
-    try{parsed=new URL(affiliateUrl)}catch{setStatus("Esse link não parece uma URL válida.",true);input.focus();return}
-    if(!["https:","http:"].includes(parsed.protocol)){setStatus("Use um link afiliado começando com https://.",true);input.focus();return}
-    savedLinks[item.id]=affiliateUrl;chrome.storage.local.set({[savedLinksKey]:savedLinks});
-    const whatsappUrl="https://wa.me/?text="+encodeURIComponent(shareText(item,affiliateUrl));
-    chrome.tabs.create({url:whatsappUrl});
-  });
-  row.append(input,button);details.append(label,row);article.append(details);return article;
+  ctx.fillStyle="#f5f7fa";ctx.font="700 43px Arial";wrapText(ctx,item.title,72,780,930,54,3);
+  ctx.fillStyle="#a9f078";ctx.font="900 62px Arial";ctx.fillText(money(item.price),72,965);
+  ctx.textAlign="right";ctx.fillStyle="#c2c9d3";ctx.font="700 23px Arial";ctx.fillText("LINK NA LEGENDA",1008,965);
+  return new Promise(resolve=>canvas.toBlob(blob=>resolve(blob),"image/png"));
 }
-async function search(){
-  const query=queryInput.value.trim();
-  if(query.length<2){queryInput.focus();return}
-  searchButton.disabled=true;resultsNode.replaceChildren();setStatus("Buscando anúncios públicos no Mercado Livre…");
-  const params=new URLSearchParams({q:query,limit:"50"});
-  if(categoryInput.value.trim())params.set("category",categoryInput.value.trim());
+function shareCaption(item,url){
+  return `🛍️ ${item.title}\n💰 ${money(item.price)}${item.category?\`\n📂 ${item.category}\`:""}\n🔗 ${url}\n\nPreço e disponibilidade podem mudar.`;
+}
+async function preparePost(item,input,button){
+  const affiliateUrl=input.value.trim();
+  if(!affiliateUrl){status("Cole o link afiliado gerado no Mercado Livre para esta oferta.",true);input.focus();return}
+  let parsed;try{parsed=new URL(affiliateUrl)}catch{status("O link precisa ser uma URL válida.",true);input.focus();return}
+  if(!["https:","http:"].includes(parsed.protocol)){status("Use um link que comece com https://.",true);input.focus();return}
+  affiliateLinks[item.id]=affiliateUrl;chrome.storage.local.set({[storageKey]:affiliateLinks});
+  button.disabled=true;button.textContent="Criando arte…";
   try{
-    const response=await fetch("https://api.mercadolibre.com/sites/MLB/search?"+params.toString(),{headers:{accept:"application/json"}});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.message||data.error||"O Mercado Livre não concluiu a busca.");
-    let items=Array.isArray(data.results)?data.results:[];
-    if(freeShippingInput.checked)items=items.filter(item=>item.shipping?.free_shipping);
-    if(!items.length){
-      const empty=document.createElement("div");empty.className="empty";empty.textContent="Nenhuma oferta encontrada. Tente outro termo ou ajuste os filtros.";resultsNode.append(empty);
-      setStatus("Busca concluída: 0 ofertas.");return;
-    }
-    const fragment=document.createDocumentFragment();
-    items.slice(0,20).forEach(item=>fragment.append(renderItem(item)));
-    resultsNode.append(fragment);
-    setStatus(`${items.length} oferta(s) encontrada(s). Cole seu link afiliado e abra no WhatsApp para revisar e enviar.`);
-  }catch(error){
-    const empty=document.createElement("div");empty.className="empty";empty.textContent=error instanceof Error?error.message:"Falha ao buscar ofertas.";resultsNode.append(empty);setStatus("Não foi possível buscar agora.",true);
-  }finally{searchButton.disabled=false}
+    const blob=await createArtwork(item);
+    if(!blob)throw new Error("Não consegui gerar a imagem.");
+    const objectUrl=URL.createObjectURL(blob);
+    const download=make("a");download.href=objectUrl;download.download="oferta-"+String(item.id).replace(/[^a-z0-9_-]/gi,"-")+".png";download.click();
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+    const whatsapp="https://wa.me/?text="+encodeURIComponent(shareCaption(item,affiliateUrl));
+    chrome.tabs.create({url:whatsapp});
+    status("Arte baixada e legenda aberta no WhatsApp. Anexe a imagem antes de enviar.");
+  }catch(error){status(error?.message||"Falha ao preparar a postagem.",true)}
+  finally{button.disabled=false;button.textContent="Arte + WhatsApp"}
 }
-form.addEventListener("submit",event=>{event.preventDefault();search()});
-chrome.storage.local.get([savedLinksKey],result=>{savedLinks=result[savedLinksKey]||{}});
+function renderOffer(item){
+  const card=make("article","offer");
+  if(item.imageUrl){const image=make("img","offer-image");image.src=item.imageUrl;image.alt="";image.loading="lazy";image.onerror=()=>image.replaceWith(make("div","offer-image no-image","Imagem indisponível"));card.append(image)}
+  else card.append(make("div","offer-image no-image","Sem imagem"));
+  const info=make("div","offer-info");
+  info.append(make("strong","offer-title",item.title),make("span","offer-price",money(item.price)),make("span","offer-category",item.category||""));
+  const label=make("label","link-label","Seu link de afiliado");
+  const row=make("div","link-row");
+  const input=make("input","affiliate-input");input.type="url";input.placeholder="Cole o link do Mercado Livre";input.value=affiliateLinks[item.id]||"";input.setAttribute("aria-label","Link afiliado de "+item.title);
+  const button=make("button","post-button","Arte + WhatsApp");button.type="button";button.addEventListener("click",()=>preparePost(item,input,button));
+  row.append(input,button);info.append(label,row);card.append(info);return card;
+}
+loadButton.addEventListener("click",async()=>{
+  loadButton.disabled=true;resultsNode.replaceChildren();const category=categorySelect.value;status("Aplicando o filtro e lendo os anúncios da aba ativa…");
+  try{
+    const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    if(!tab?.id)throw new Error("Não encontrei uma aba ativa.");
+    const result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category});
+    if(!result?.ok)throw new Error(result?.error||"Não consegui ler esta página.");
+    const offers=result.offers||[];
+    if(!offers.length){status("A categoria foi aplicada, mas não encontrei cartões de oferta visíveis. Role a página e tente novamente.");return}
+    offers.forEach(item=>resultsNode.append(renderOffer(item)));
+    status(`${offers.length} oferta(s) lida(s) em “${category}”.`);
+  }catch(error){
+    status(error?.message||"Abra a página de Afiliados do Mercado Livre nesta aba e tente novamente.",true);
+  }finally{loadButton.disabled=false}
+});

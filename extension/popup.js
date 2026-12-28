@@ -45,8 +45,8 @@ async function createArtwork(item){
   return new Promise(resolve=>canvas.toBlob(blob=>resolve(blob),"image/png"));
 }
 function shareCaption(item,url){
-  const categoryLine=item.category?"\\n📂 "+item.category:"";
-  return `🛍️ ${item.title}\\n💰 ${money(item.price)}${categoryLine}\\n🔗 ${url}\\n\\nPreço e disponibilidade podem mudar.`;
+  const categoryLine=item.category?"\n📂 "+item.category:"";
+  return `🛍️ ${item.title}\n💰 ${money(item.price)}${categoryLine}\n🔗 ${url}\n\nPreço e disponibilidade podem mudar.`;
 }
 async function preparePost(item,input,button){
   const affiliateUrl=input.value.trim();

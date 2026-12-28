@@ -1,28 +1,32 @@
 # AIFILIADOS
 
-Motor de descoberta, organização e preparação de ofertas afiliadas do Mercado Livre.
+Motor multiusuário de descoberta, organização e preparação de ofertas afiliadas do Mercado Livre.
+
+## Regra de atribuição
+
+Cada usuário conecta ou informa a própria conta de afiliado. Todo link afiliado e toda publicação preparada devem pertencer à conta do usuário que iniciou a ação. Nunca usar a conta do operador da plataforma como fallback silencioso.
+
+Os dados públicos do produto podem ser compartilhados no catálogo. O vínculo de afiliado e o link resultante são privados e isolados por usuário. A comissão efetivamente atribuída continua sujeita às regras e à validação do Mercado Livre.
 
 ## Escopo inicial
 
-Este projeto começa pelo motor de ofertas do Mercado Livre para uma conta afiliada autorizada.
-
-O envio ao WhatsApp fica fora deste primeiro escopo. A plataforma prepara e organiza as ofertas; a publicação poderá ser iniciada manualmente pelo afiliado.
+O primeiro marketplace é o Mercado Livre. O envio ao WhatsApp fica fora deste primeiro escopo; a plataforma prepara ofertas e permite ao usuário revisar e compartilhar manualmente.
 
 ## Fluxo do motor
 
-1. Receber palavras-chave e URLs de produtos.
+1. Receber uma busca, URL ou oferta encaminhada para a caixa de entrada.
 2. Consultar dados de anúncios por fontes documentadas e permitidas.
 3. Normalizar título, preço, imagem, categoria, vendedor e URL.
 4. Remover duplicados e aplicar filtros configuráveis.
-5. Validar se os dados disponíveis são suficientes para a oferta.
-6. Associar o link de afiliado da conta autorizada.
-7. Entregar a oferta pronta para revisão e cópia/compartilhamento.
+5. Mostrar a oferta para o usuário revisar.
+6. Associar o link afiliado da conta daquele usuário.
+7. Entregar a publicação pronta para cópia/compartilhamento.
 
 ## Fronteira da integração Mercado Livre
 
-A documentação pública do Mercado Livre descreve APIs de busca de itens e de dados de anúncios, mas informa que atualmente não há API de gestão de afiliados. O Gerador de Links oficial é documentado como o caminho para criar links rastreados. Por isso, o motor não deve presumir que uma URL de produto pode ser convertida automaticamente por uma API de afiliados pública.
+A documentação pública do Mercado Livre descreve APIs de busca de itens e de dados de anúncios, mas informa que atualmente não há API de gestão de afiliados. O Gerador de Links oficial é documentado como o caminho para criar links rastreados. O sistema não deve presumir que uma URL de produto pode ser convertida automaticamente por uma API pública de afiliados.
 
-A conta afiliada deve ser conectada por um fluxo que o Mercado Livre autorize. Enquanto a conversão automatizada não tiver confirmação técnica e contratual, o sistema deve permitir importar o link rastreado gerado oficialmente e associá-lo ao produto. Não armazenar senha, cookie ou token de sessão do navegador no código, em logs ou em arquivos do repositório.
+A conexão por usuário deverá usar um fluxo autorizado pelo Mercado Livre. Enquanto a conversão automatizada não tiver confirmação técnica e contratual, o usuário poderá associar ao produto o link rastreado que gerou oficialmente na própria conta. Não armazenar senha, cookie ou token de sessão do navegador no código, em logs ou em arquivos do repositório.
 
 Referências oficiais consultadas:
 
@@ -34,19 +38,20 @@ Referências oficiais consultadas:
 
 ## Primeiro corte técnico
 
-A primeira entrega deve permitir pesquisar/importar ofertas, editar os dados normalizados, deduplicar produtos e vincular o link oficial de afiliado. A arquitetura deve separar:
+A base atual consulta anúncios e normaliza candidatos de oferta. A próxima entrega deve adicionar uma caixa de entrada, autenticação de usuários e persistência com isolamento por usuário.
 
-- **origem do produto**: busca oficial, link informado ou importação;
-- **normalização e filtros**: regras internas do motor;
-- **atribuição de afiliado**: identificação e link rastreado;
-- **saída**: oferta pronta para revisão e compartilhamento manual.
+Separar:
 
-Essa separação permite automatizar as partes documentadas sem acoplar o sistema a uma técnica não confirmada de conversão de links.
+- **produto**: dados normalizados do anúncio, compartilháveis no catálogo;
+- **conta afiliada**: pertence a um usuário e contém apenas a referência/estado autorizado da conexão;
+- **oferta do usuário**: produto + usuário + link de afiliado próprio + estado;
+- **publicação**: texto e mídia preparados para aquele usuário, sem compartilhar o link afiliado de outra pessoa.
 
 ## Segurança e dados
 
 - Nunca versionar credenciais, tokens, cookies ou arquivos `.env`.
-- Manter a atribuição do link vinculada à conta afiliada que o autorizou.
+- Enforçar autorização por usuário no servidor em toda leitura e escrita.
+- Não reaproveitar o link afiliado de outro usuário.
 - Registrar origem e data de atualização dos dados do produto.
 - Mostrar quando preço ou disponibilidade não foram atualizados recentemente.
 - Não publicar automaticamente em mensageiros neste primeiro corte.

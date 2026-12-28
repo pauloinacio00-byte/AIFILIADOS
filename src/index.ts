@@ -170,7 +170,10 @@ export default {
       if (!response.ok) {
         return json(
           {
-            error: "marketplace_search_failed",
+            error:
+              response.status === 401 || response.status === 403
+                ? "marketplace_auth_required"
+                : "marketplace_search_failed",
             marketplaceStatus: response.status,
           },
           502,

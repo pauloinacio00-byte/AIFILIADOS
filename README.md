@@ -12,6 +12,23 @@ Os dados públicos do produto podem ser compartilhados no catálogo. O vínculo 
 
 O primeiro marketplace é o Mercado Livre. O envio ao WhatsApp fica fora deste primeiro escopo; a plataforma prepara ofertas e permite ao usuário revisar e compartilhar manualmente.
 
+## Busca pela API
+
+A primeira integração usa a API documentada de busca de itens do Mercado Livre:
+
+`GET /api/offers/search?q=fone&limit=20&offset=0&sort=price_asc&free_shipping=true`
+
+Parâmetros:
+
+- `q`: texto de busca (2 a 120 caracteres);
+- `limit`: 1 a 50 resultados, padrão 50;
+- `offset`: início da página, de 0 a 1000;
+- `sort`: `relevance`, `price_asc` ou `price_desc`;
+- `category`: ID de categoria do Mercado Livre;
+- `free_shipping=true`: solicita resultados com envio grátis.
+
+A resposta normaliza os dados dos anúncios, retorna paginação e os filtros/ordenações informados pela API. O campo de link afiliado fica vazio de propósito: cada pessoa precisará vincular o próprio link antes de preparar uma publicação.
+
 ## Fluxo do motor
 
 1. Receber uma busca, URL ou oferta encaminhada para a caixa de entrada.
@@ -36,7 +53,7 @@ Referências oficiais consultadas:
 - [Primeiros passos para afiliados](https://www.mercadolivre.com.br/l/afiliados-primeiros-passos)
 - [Colaboradores de afiliados](https://www.mercadolivre.com.br/l/afiliados-colaboradores)
 
-## Primeiro corte técnico
+## Próximas etapas
 
 A base atual consulta anúncios e normaliza candidatos de oferta. A próxima entrega deve adicionar uma caixa de entrada, autenticação de usuários e persistência com isolamento por usuário.
 

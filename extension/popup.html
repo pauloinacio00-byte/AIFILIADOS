@@ -9,18 +9,15 @@
 <body>
   <header><span class="logo">A</span><div><strong>AIFILIADOS</strong><small>Ofertas para compartilhar</small></div></header>
   <main>
-    <h1>Buscar ofertas</h1>
-    <form id="search-form">
-      <label for="query">Produto ou palavra-chave</label>
-      <div class="searchline"><input id="query" type="search" minlength="2" maxlength="120" placeholder="Ex.: fone bluetooth" required><button id="search-button" type="submit">Buscar</button></div>
-      <div class="options">
-        <label for="category">Categoria (opcional)</label>
-        <input id="category" placeholder="MLB1055">
-        <label class="check"><input id="free-shipping" type="checkbox">Frete grátis</label>
-      </div>
-    </form>
-    <p class="help">Cole em cada oferta o link afiliado gerado na sua conta Mercado Livre.</p>
-    <p id="status" class="status" role="status">Digite um termo para buscar.</p>
+    <h1>Ofertas da sua página</h1>
+    <p class="intro">Abra a Central de Afiliados do Mercado Livre nesta aba, escolha uma categoria e carregue os anúncios visíveis.</p>
+    <section class="filters">
+      <label for="category">Categoria do Mercado Livre</label>
+      <select id="category"></select>
+      <button id="load-button" type="button">Aplicar filtro e ler ofertas</button>
+    </section>
+    <p class="help">A extensão usa a página já aberta no Brave. O link afiliado continua sendo gerado no Mercado Livre; cole-o na oferta para preparar a postagem.</p>
+    <p id="status" class="status" role="status">Selecione uma categoria para começar.</p>
     <section id="results" aria-live="polite"></section>
   </main>
   <script src="popup.js"></script>

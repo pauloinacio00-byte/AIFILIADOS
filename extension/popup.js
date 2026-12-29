@@ -18,6 +18,7 @@ const resultsNode=document.querySelector("#results");
 const recipientInput=document.querySelector("#recipient-number");
 const queueSummary=document.querySelector("#queue-summary");
 const queueList=document.querySelector("#queue-list");
+const generateQueueLinksButton=document.querySelector("#generate-queue-links");
 const processQueueButton=document.querySelector("#process-queue");
 const confirmQueueButton=document.querySelector("#confirm-queue-item");
 const clearSentButton=document.querySelector("#clear-sent");
@@ -148,8 +149,9 @@ function renderQueue(){
   const sentCount=offerQueue.filter(item=>item.status==="sent").length;
   const pendingCount=offerQueue.filter(item=>item.status!=="sent").length;
   queueSummary.textContent=offerQueue.length+" item(ns) · "+sentCount+" enviado(s)";
+  generateQueueLinksButton.disabled=queueBusy||pendingCount===0;
   processQueueButton.disabled=queueBusy||!!waiting||pendingCount===0;
-  processQueueButton.textContent=waiting?"Aguardando confirmação no WhatsApp":pendingCount?"Preparar próxima oferta":"Fila concluída";
+  processQueueButton.textContent=waiting?"Aguardando confirmação no WhatsApp":pendingCount?"Preparar próxima oferta no WhatsApp":"Fila concluída";
   confirmQueueButton.hidden=!waiting;
   clearSentButton.hidden=sentCount===0;
   queueList.replaceChildren();
@@ -163,11 +165,11 @@ function renderQueue(){
     row.append(info,remove);queueList.append(row);
   });
 }
-async function enqueueItem(item,input){
+async function enqueueItem(item,input,button){
   const existing=offerQueue.find(entry=>entry.id===item.id);
-  if(existing){setStatus("Este anúncio já está na fila.");return}
+  if(existing){setStatus("Este anúncio já está na fila.");if(button){button.disabled=true;button.textContent="Na fila"}return}
   offerQueue.push({...item,affiliateUrl:input.value.trim()||affiliateLinks[item.id]||"",status:"pending",lastError:""});
-  await persistQueue();renderQueue();setStatus("Anúncio adicionado à fila: "+item.title);
+  await persistQueue();renderQueue();if(button){button.disabled=true;button.textContent="Na fila"}setStatus("Anúncio adicionado à fila: "+item.title);
 }
 async function processNextQueueItem(){
   if(queueBusy)return;
@@ -178,15 +180,8 @@ async function processNextQueueItem(){
   queueBusy=true;renderQueue();processQueueButton.textContent="Preparando oferta…";
   try{
     item.lastError="";
-    let affiliateUrl=item.affiliateUrl||affiliateLinks[item.id]||"";
-    if(!affiliateUrl){
-      const result=await chrome.runtime.sendMessage({type:"AIFILIADOS_BACKGROUND_GENERATE_LINK",productUrl:item.productUrl});
-      if(!result?.ok)throw new Error(result?.error||"O Gerador não retornou link.");
-      affiliateUrl=result.affiliateUrl;item.affiliateUrl=affiliateUrl;
-      affiliateLinks[item.id]=affiliateUrl;
-      await chrome.storage.local.set({[LINKS_KEY]:affiliateLinks});
-      await persistQueue();
-    }
+    const affiliateUrl=item.affiliateUrl||affiliateLinks[item.id]||"";
+    if(!affiliateUrl)throw new Error("Gere os links da fila antes de preparar as conversas do WhatsApp.");
     await prepareAndOpen(item,affiliateUrl,processQueueButton,async()=>{item.status="awaiting_confirmation";item.openedAt=Date.now();await persistQueue()});
     setStatus("Oferta aberta no WhatsApp. Envie a mensagem e depois confirme aqui para continuar a fila.");
   }catch(error){
@@ -205,7 +200,7 @@ function renderOffer(item){
   const input=make("input","affiliate-input");input.type="url";input.placeholder="Gerado para este anúncio";input.value=affiliateLinks[item.id]||"";input.setAttribute("aria-label","Link afiliado de "+item.title);
   const actions=make("div","post-actions");
   const generateButton=make("button","generate-button","Gerar link ML");generateButton.type="button";generateButton.addEventListener("click",()=>generateOfficialLink(item,input,generateButton));
-  const queueButton=make("button","queue-add-button",offerQueue.some(entry=>entry.id===item.id)?"Na fila":"Adicionar à fila");queueButton.type="button";queueButton.disabled=offerQueue.some(entry=>entry.id===item.id);queueButton.addEventListener("click",()=>enqueueItem(item,input));
+  const queueButton=make("button","queue-add-button",offerQueue.some(entry=>entry.id===item.id)?"Na fila":"Adicionar à fila");queueButton.type="button";queueButton.disabled=offerQueue.some(entry=>entry.id===item.id);queueButton.addEventListener("click",()=>enqueueItem(item,input,queueButton));
   const postButton=make("button","post-button","Arte + WhatsApp");postButton.type="button";postButton.addEventListener("click",()=>preparePost(item,input,postButton));
   actions.append(generateButton,queueButton,postButton);info.append(label,input,actions);card.append(info);return card;
 }
@@ -226,6 +221,27 @@ loadButton.addEventListener("click",async()=>{
   }catch(error){setStatus((error?.message||"Abra a página de Afiliados do Mercado Livre e tente novamente.")+" Recarregue a página em caso de erro.",true)}
   finally{loadButton.disabled=false}
 });
+async function generateQueueLinks(){
+  if(queueBusy)return;
+  const pending=offerQueue.filter(item=>item.status!=="sent"&&!(item.affiliateUrl||affiliateLinks[item.id]));
+  if(!pending.length){setStatus("Todos os anúncios da fila já têm link afiliado.");return}
+  queueBusy=true;renderQueue();let generated=0,failed=0;
+  try{
+    for(let index=0;index<pending.length;index++){
+      const item=pending[index];
+      setStatus("Gerando link "+(index+1)+" de "+pending.length+": "+item.title);
+      const result=await chrome.runtime.sendMessage({type:"AIFILIADOS_BACKGROUND_GENERATE_LINK",productUrl:item.productUrl});
+      if(!result?.ok){item.lastError=result?.error||"O Gerador não retornou link.";failed++;await persistQueue();renderQueue();continue}
+      item.affiliateUrl=result.affiliateUrl;item.lastError="";
+      affiliateLinks[item.id]=result.affiliateUrl;generated++;
+      await chrome.storage.local.set({[LINKS_KEY]:affiliateLinks});
+      await persistQueue();renderQueue();
+    }
+    setStatus(failed?"Links gerados: "+generated+". Falhas: "+failed+". Recarregue a página do Mercado Livre e tente novamente.":"Links gerados e associados a "+generated+" anúncio(s).");
+  }catch(error){setStatus((error?.message||"Falha ao gerar links.")+" Recarregue a página do Mercado Livre e tente novamente.",true)}
+  finally{queueBusy=false;renderQueue()}
+}
+generateQueueLinksButton.addEventListener("click",generateQueueLinks);
 processQueueButton.addEventListener("click",processNextQueueItem);
 confirmQueueButton.addEventListener("click",async()=>{
   const item=offerQueue.find(entry=>entry.status==="awaiting_confirmation");

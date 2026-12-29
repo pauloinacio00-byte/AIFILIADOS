@@ -8,7 +8,21 @@ function exactVisibleText(label){
     .filter(el=>visible(el)&&el.children.length<4&&(el.innerText||el.textContent||"").trim().toLocaleLowerCase("pt-BR")===wanted)
     .sort((a,b)=>a.getBoundingClientRect().width-b.getBoundingClientRect().width)[0]||null;
 }
-function imageOf(card){return [...card.querySelectorAll("img")].find(img=>img.currentSrc||img.src)}
+function imageOf(card){
+  return [...card.querySelectorAll("img")].filter(img=>img.currentSrc||img.src).sort((a,b)=>{
+    const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();
+    return (b.naturalWidth*b.naturalHeight||br.width*br.height)-(a.naturalWidth*a.naturalHeight||ar.width*ar.height);
+  })[0]||null;
+}
+function bestImageUrl(img){
+  if(!img)return "";
+  const sources=[img.getAttribute("srcset"),...((img.closest("picture")&&[...img.closest("picture").querySelectorAll("source")].map(source=>source.getAttribute("srcset")))||[])].filter(Boolean);
+  const candidates=sources.flatMap(srcset=>srcset.split(",").map(part=>{
+    const match=part.trim().match(/^(\\S+)\\s+(\\d+(?:\\.\\d+)?)(w|x)$/);
+    return match?{url:match[1],score:Number(match[2])*(match[3]==="x"?10000:1)}:{url:part.trim().split(/\\s+/)[0],score:0};
+  })).sort((a,b)=>b.score-a.score);
+  return candidates[0]?.url||img.currentSrc||img.getAttribute("data-original")||img.getAttribute("data-src")||img.src||"";
+}
 function productCardFrom(control){
   let node=control;
   for(let depth=0;depth<8&&node;depth++,node=node.parentElement){
@@ -28,7 +42,7 @@ function parseCard(card,category){
   const text=(card.innerText||"").replace(/\s+/g," ");
   const price=text.match(/R\s*\$\s*[\d.,]+/i)?.[0]||"Preço na página";
   const id=productLink?.href.match(/MLB[-_]?\d{6,}/i)?.[0]||productLink?.href||title;
-  return {id,title,price,imageUrl:image?.currentSrc||image?.src||"",productUrl:productLink?.href||"",category};
+  return {id,title,price,imageUrl:bestImageUrl(image),productUrl:productLink?.href||"",category};
 }
 function collectVisibleOffers(category){
   const shareControls=[...document.querySelectorAll("button,[role=button],a")].filter(el=>visible(el)&&/compartilhar/i.test(el.innerText||el.getAttribute("aria-label")||""));

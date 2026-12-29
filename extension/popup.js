@@ -94,7 +94,7 @@ async function waitForShareWindow(button){
 function destinationUrl(item,affiliateUrl,digits){
   return "https://wa.me/"+digits+"?text="+encodeURIComponent(shareCaption(item,affiliateUrl));
 }
-async function prepareAndOpen(item,affiliateUrl,button){
+async function prepareAndOpen(item,affiliateUrl,button,beforeOpen){
   if(shareBusy)throw new Error("Aguarde a oferta atual ser preparada.");
   const digits=recipientInput.value.replace(/\D/g,"");
   if(digits.length<10||digits.length>15)throw new Error("Informe o WhatsApp de destino com código do país, DDD e número.");
@@ -107,9 +107,10 @@ async function prepareAndOpen(item,affiliateUrl,button){
     const objectUrl=URL.createObjectURL(blob);
     const download=make("a");download.href=objectUrl;download.download="oferta-"+String(item.id).replace(/[^a-z0-9_-]/gi,"-")+".png";download.click();
     setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
-    await chrome.tabs.create({url:destinationUrl(item,affiliateUrl,digits)});
     lastShareAt=Date.now();
     await chrome.storage.local.set({[LAST_SHARE_KEY]:lastShareAt});
+    if(beforeOpen)await beforeOpen();
+    await chrome.tabs.create({url:destinationUrl(item,affiliateUrl,digits)});
     setStatus("Arte baixada e conversa aberta. Anexe a imagem e confirme o envio no WhatsApp.");
   }finally{shareBusy=false}
 }
@@ -186,8 +187,7 @@ async function processNextQueueItem(){
       await chrome.storage.local.set({[LINKS_KEY]:affiliateLinks});
       await persistQueue();
     }
-    await prepareAndOpen(item,affiliateUrl,processQueueButton);
-    item.status="awaiting_confirmation";item.openedAt=Date.now();await persistQueue();
+    await prepareAndOpen(item,affiliateUrl,processQueueButton,async()=>{item.status="awaiting_confirmation";item.openedAt=Date.now();await persistQueue()});
     setStatus("Oferta aberta no WhatsApp. Envie a mensagem e depois confirme aqui para continuar a fila.");
   }catch(error){
     item.status="pending";item.lastError=error?.message||"Falha ao preparar a oferta.";

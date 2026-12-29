@@ -67,17 +67,30 @@ async function preparePost(item,input,button){
   }catch(error){status(error?.message||"Falha ao preparar a postagem.",true)}
   finally{button.disabled=false;button.textContent="Arte + WhatsApp"}
 }
+async function generateOfficialLink(item,input,button){
+  if(!item.productUrl||item.productUrl===location.href){status("Não encontrei o endereço do anúncio neste cartão. Abra o anúncio ou tente ler o cartão novamente.",true);return}
+  button.disabled=true;button.textContent="Gerando…";status("Abrindo o Gerador do Mercado Livre para este anúncio…");
+  try{
+    const result=await chrome.runtime.sendMessage({type:"AIFILIADOS_BACKGROUND_GENERATE_LINK",productUrl:item.productUrl});
+    if(!result?.ok)throw new Error(result?.error||"O Gerador não retornou link.");
+    input.value=result.affiliateUrl;affiliateLinks[item.id]=result.affiliateUrl;
+    await chrome.storage.local.set({[storageKey]:affiliateLinks});
+    status("Link afiliado salvo para “"+item.title+"”.");
+  }catch(error){status(error?.message||"Não consegui gerar o link. Confira a aba do Gerador no Brave.",true)}
+  finally{button.disabled=false;button.textContent="Gerar link ML"}
+}
 function renderOffer(item){
   const card=make("article","offer");
   if(item.imageUrl){const image=make("img","offer-image");image.src=item.imageUrl;image.alt="";image.loading="lazy";image.onerror=()=>image.replaceWith(make("div","offer-image no-image","Imagem indisponível"));card.append(image)}
   else card.append(make("div","offer-image no-image","Sem imagem"));
   const info=make("div","offer-info");
   info.append(make("strong","offer-title",item.title),make("span","offer-price",money(item.price)),make("span","offer-category",item.category||""));
-  const label=make("label","link-label","Seu link de afiliado");
-  const row=make("div","link-row");
-  const input=make("input","affiliate-input");input.type="url";input.placeholder="Cole o link do Mercado Livre";input.value=affiliateLinks[item.id]||"";input.setAttribute("aria-label","Link afiliado de "+item.title);
-  const button=make("button","post-button","Arte + WhatsApp");button.type="button";button.addEventListener("click",()=>preparePost(item,input,button));
-  row.append(input,button);info.append(label,row);card.append(info);return card;
+  const label=make("label","link-label","Link afiliado do anúncio");
+  const input=make("input","affiliate-input");input.type="url";input.placeholder="Será salvo aqui após gerar";input.value=affiliateLinks[item.id]||"";input.setAttribute("aria-label","Link afiliado de "+item.title);
+  const actions=make("div","post-actions");
+  const generateButton=make("button","generate-button","Gerar link ML");generateButton.type="button";generateButton.addEventListener("click",()=>generateOfficialLink(item,input,generateButton));
+  const postButton=make("button","post-button","Arte + WhatsApp");postButton.type="button";postButton.addEventListener("click",()=>preparePost(item,input,postButton));
+  actions.append(generateButton,postButton);info.append(label,input,actions);card.append(info);return card;
 }
 loadButton.addEventListener("click",async()=>{
   loadButton.disabled=true;resultsNode.replaceChildren();const category=categorySelect.value;status("Aplicando o filtro e lendo os anúncios da aba ativa…");

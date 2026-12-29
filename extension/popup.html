@@ -23,6 +23,11 @@
     </section>
     <p class="help">A extensão usa a página já aberta no Brave. O link afiliado continua sendo gerado no Mercado Livre; cole-o na oferta para preparar a postagem.</p>
     <p id="status" class="status" role="status">Selecione uma categoria para começar.</p>
+    <div class="selection-toolbar">
+      <label class="select-all-label"><input id="select-all" type="checkbox">Selecionar todos os anúncios carregados</label>
+      <span id="selected-count">0 selecionados</span>
+      <button id="add-selected" type="button" disabled>Adicionar selecionados à fila</button>
+    </div>
     <section id="results" aria-live="polite"></section>
     <section class="queue-panel" aria-label="Fila de ofertas">
       <div class="queue-heading"><h2>Fila de ofertas</h2><span id="queue-summary">0 itens</span></div>

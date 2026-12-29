@@ -5,22 +5,53 @@ const categories=[
   "Games","Instrumentos Musicais","Eletrodomésticos","Calçados, Roupas e Bolsas","Brinquedos e Hobbies",
   "Eletrônicos, Áudio e Vídeo","Saúde","Indústria e Comércio","Joias e Relógios"
 ];
+const LINKS_KEY="affiliateLinks";
+const QUEUE_KEY="offerQueue";
+const OFFERS_KEY="lastOffers";
+const CATEGORY_KEY="lastCategory";
+const RECIPIENT_KEY="whatsappRecipient";
+const LAST_SHARE_KEY="lastShareAt";
 const categorySelect=document.querySelector("#category");
 const loadButton=document.querySelector("#load-button");
 const statusNode=document.querySelector("#status");
 const resultsNode=document.querySelector("#results");
 const recipientInput=document.querySelector("#recipient-number");
-const storageKey="affiliateLinks";
+const queueSummary=document.querySelector("#queue-summary");
+const queueList=document.querySelector("#queue-list");
+const processQueueButton=document.querySelector("#process-queue");
+const confirmQueueButton=document.querySelector("#confirm-queue-item");
+const clearSentButton=document.querySelector("#clear-sent");
 let affiliateLinks={};
+let offerQueue=[];
 let lastShareAt=0;
 let shareBusy=false;
+let queueBusy=false;
 for(const name of categories){const option=document.createElement("option");option.value=name;option.textContent=name;categorySelect.append(option)}
 categorySelect.value="Recomendações";
-chrome.storage.local.get([storageKey,"whatsappRecipient","lastShareAt"],value=>{affiliateLinks=value[storageKey]||{};recipientInput.value=value.whatsappRecipient||"";lastShareAt=Number(value.lastShareAt)||0});
-recipientInput.addEventListener("change",()=>chrome.storage.local.set({whatsappRecipient:recipientInput.value.trim()}));
-function status(message,error=false){statusNode.textContent=message;statusNode.classList.toggle("error",error)}
+function setStatus(message,error=false){statusNode.textContent=message;statusNode.classList.toggle("error",error)}
 function money(price){return typeof price==="number"?new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(price):String(price||"Preço na página")}
 function make(tag,className,text){const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el}
+function persistSettings(){chrome.storage.local.set({[RECIPIENT_KEY]:recipientInput.value.trim(),[CATEGORY_KEY]:categorySelect.value})}
+function persistQueue(){return chrome.storage.local.set({[QUEUE_KEY]:offerQueue})}
+function saveAffiliate(item,url){
+  affiliateLinks[item.id]=url;
+  const queued=offerQueue.find(entry=>entry.id===item.id);
+  if(queued)queued.affiliateUrl=url;
+  return chrome.storage.local.set({[LINKS_KEY]:affiliateLinks,[QUEUE_KEY]:offerQueue});
+}
+chrome.storage.local.get([LINKS_KEY,QUEUE_KEY,OFFERS_KEY,CATEGORY_KEY,RECIPIENT_KEY,LAST_SHARE_KEY],value=>{
+  affiliateLinks=value[LINKS_KEY]||{};
+  offerQueue=Array.isArray(value[QUEUE_KEY])?value[QUEUE_KEY]:[];
+  recipientInput.value=value[RECIPIENT_KEY]||"";
+  if(categories.includes(value[CATEGORY_KEY]))categorySelect.value=value[CATEGORY_KEY];
+  lastShareAt=Number(value[LAST_SHARE_KEY])||0;
+  const offers=Array.isArray(value[OFFERS_KEY])?value[OFFERS_KEY]:[];
+  offers.forEach(item=>resultsNode.append(renderOffer(item)));
+  renderQueue();
+});
+recipientInput.addEventListener("change",persistSettings);
+recipientInput.addEventListener("blur",persistSettings);
+categorySelect.addEventListener("change",persistSettings);
 function wrapText(ctx,text,x,y,maxWidth,lineHeight,maxLines=3){
   const words=String(text||"Oferta Mercado Livre").split(/\s+/);let line="",lines=[];
   for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word}else line=test}
@@ -38,10 +69,7 @@ async function createArtwork(item){
   ctx.fillStyle="#a9f078";ctx.font="700 21px Arial";ctx.fillText(String(item.category||"OFERTA").toLocaleUpperCase("pt-BR"),72,167);
   ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(72,205,936,500,28);ctx.fill();
   if(item.imageUrl){
-    try{
-      const response=await fetch(item.imageUrl,{mode:"cors"});
-      if(response.ok){const image=await createImageBitmap(await response.blob());const scale=Math.min(860/image.width,440/image.height);const w=image.width*scale,h=image.height*scale;ctx.drawImage(image,(1080-w)/2,235+(440-h)/2,w,h);image.close()}
-    }catch{}
+    try{const response=await fetch(item.imageUrl,{mode:"cors"});if(response.ok){const image=await createImageBitmap(await response.blob());const scale=Math.min(860/image.width,440/image.height);const w=image.width*scale,h=image.height*scale;ctx.drawImage(image,(1080-w)/2,235+(440-h)/2,w,h);image.close()}}catch{}
   }
   ctx.fillStyle="#f5f7fa";ctx.font="700 43px Arial";wrapText(ctx,item.title,72,780,930,54,3);
   ctx.fillStyle="#a9f078";ctx.font="900 62px Arial";ctx.fillText(money(item.price),72,965);
@@ -50,48 +78,122 @@ async function createArtwork(item){
 }
 function shareCaption(item,url){
   const categoryLine=item.category?"\n📂 "+item.category:"";
-  return `🛍️ ${item.title}\n💰 ${money(item.price)}${categoryLine}\n🔗 ${url}\n\nPreço e disponibilidade podem mudar.`;
+  return "🛍️ "+item.title+"\n💰 "+money(item.price)+categoryLine+"\n🔗 "+url+"\n\nPreço e disponibilidade podem mudar.";
 }
-async function preparePost(item,input,button){
-  const affiliateUrl=input.value.trim();
-  if(!affiliateUrl){status("Gere o link afiliado deste anúncio antes de preparar a postagem.",true);input.focus();return}
-  let parsed;try{parsed=new URL(affiliateUrl)}catch{status("O link afiliado não parece uma URL válida.",true);input.focus();return}
-  if(!["https:","http:"].includes(parsed.protocol)){status("Use um link que comece com https://.",true);input.focus();return}
+async function waitForShareWindow(button){
+  const waitMs=Math.max(0,lastShareAt+10000-Date.now());
+  if(!waitMs)return;
+  const finish=Date.now()+waitMs;
+  while(Date.now()<finish){
+    const seconds=Math.ceil((finish-Date.now())/1000);
+    button.textContent="Aguarde "+seconds+"s";
+    setStatus("Intervalo mínimo de 10 segundos entre ofertas.");
+    await new Promise(resolve=>setTimeout(resolve,Math.min(500,finish-Date.now())));
+  }
+}
+function destinationUrl(item,affiliateUrl,digits){
+  return "https://wa.me/"+digits+"?text="+encodeURIComponent(shareCaption(item,affiliateUrl));
+}
+async function prepareAndOpen(item,affiliateUrl,button){
+  if(shareBusy)throw new Error("Aguarde a oferta atual ser preparada.");
   const digits=recipientInput.value.replace(/\D/g,"");
-  if(digits.length<10||digits.length>15){status("Informe o WhatsApp de destino com código do país, DDD e número.",true);recipientInput.focus();return}
-  if(shareBusy){status("Aguarde a oferta atual ser preparada antes de abrir outra.");return}
-  shareBusy=true;button.disabled=true;
+  if(digits.length<10||digits.length>15)throw new Error("Informe o WhatsApp de destino com código do país, DDD e número.");
+  shareBusy=true;
   try{
-    const waitMs=Math.max(0,lastShareAt+10000-Date.now());
-    if(waitMs){
-      const finish=Date.now()+waitMs;
-      while(Date.now()<finish){const seconds=Math.ceil((finish-Date.now())/1000);button.textContent="Aguarde "+seconds+"s";status("Intervalo de 10 segundos entre ofertas para evitar abertura rápida de mensagens.");await new Promise(resolve=>setTimeout(resolve,Math.min(500,finish-Date.now())))}
-    }
-    affiliateLinks[item.id]=affiliateUrl;await chrome.storage.local.set({[storageKey]:affiliateLinks});
+    await waitForShareWindow(button);
     button.textContent="Criando arte…";
     const blob=await createArtwork(item);
     if(!blob)throw new Error("Não consegui gerar a imagem.");
     const objectUrl=URL.createObjectURL(blob);
     const download=make("a");download.href=objectUrl;download.download="oferta-"+String(item.id).replace(/[^a-z0-9_-]/gi,"-")+".png";download.click();
     setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
-    const whatsapp="https://wa.me/"+digits+"?text="+encodeURIComponent(shareCaption(item,affiliateUrl));
-    await chrome.tabs.create({url:whatsapp});
-    lastShareAt=Date.now();await chrome.storage.local.set({lastShareAt});
-    status("Arte baixada e conversa aberta no WhatsApp. Anexe a imagem e confirme o envio.");
-  }catch(error){status(error?.message||"Falha ao preparar a postagem.",true)}
-  finally{shareBusy=false;button.disabled=false;button.textContent="Arte + WhatsApp"}
+    await chrome.tabs.create({url:destinationUrl(item,affiliateUrl,digits)});
+    lastShareAt=Date.now();
+    await chrome.storage.local.set({[LAST_SHARE_KEY]:lastShareAt});
+    setStatus("Arte baixada e conversa aberta. Anexe a imagem e confirme o envio no WhatsApp.");
+  }finally{shareBusy=false}
+}
+async function preparePost(item,input,button){
+  const affiliateUrl=input.value.trim();
+  if(!affiliateUrl){setStatus("Gere o link afiliado deste anúncio antes de preparar a postagem.",true);input.focus();return}
+  let parsed;try{parsed=new URL(affiliateUrl)}catch{setStatus("O link afiliado não parece uma URL válida.",true);input.focus();return}
+  if(!["https:","http:"].includes(parsed.protocol)){setStatus("Use um link que comece com https://.",true);input.focus();return}
+  button.disabled=true;
+  try{await saveAffiliate(item,affiliateUrl);await prepareAndOpen(item,affiliateUrl,button)}
+  catch(error){setStatus(error?.message||"Falha ao preparar. Recarregue a página do Mercado Livre e tente de novo.",true)}
+  finally{button.disabled=false;button.textContent="Arte + WhatsApp"}
 }
 async function generateOfficialLink(item,input,button){
-  if(!item.productUrl||item.productUrl===location.href){status("Não encontrei o endereço do anúncio neste cartão. Abra o anúncio ou tente ler o cartão novamente.",true);return}
-  button.disabled=true;button.textContent="Gerando…";status("Abrindo o Gerador do Mercado Livre para este anúncio…");
+  if(!item.productUrl){setStatus("Não encontrei o URL do anúncio. Recarregue a página do Mercado Livre e leia o cartão novamente.",true);return ""}
+  button.disabled=true;button.textContent="Gerando…";setStatus("Abrindo o Gerador do Mercado Livre para este anúncio…");
   try{
     const result=await chrome.runtime.sendMessage({type:"AIFILIADOS_BACKGROUND_GENERATE_LINK",productUrl:item.productUrl});
     if(!result?.ok)throw new Error(result?.error||"O Gerador não retornou link.");
-    input.value=result.affiliateUrl;affiliateLinks[item.id]=result.affiliateUrl;
-    await chrome.storage.local.set({[storageKey]:affiliateLinks});
-    status("Link afiliado salvo para “"+item.title+"”.");
-  }catch(error){status(error?.message||"Não consegui gerar o link. Confira a aba do Gerador no Brave.",true)}
+    input.value=result.affiliateUrl;await saveAffiliate(item,result.affiliateUrl);
+    setStatus("Link afiliado salvo para “"+item.title+"”.");
+    return result.affiliateUrl;
+  }catch(error){setStatus((error?.message||"Não consegui gerar o link.")+" Recarregue a página do Mercado Livre e tente novamente.",true);return ""}
   finally{button.disabled=false;button.textContent="Gerar link ML"}
+}
+function queueStatus(item){
+  if(item.status==="awaiting_confirmation")return "Aguardando você confirmar o envio no WhatsApp";
+  if(item.status==="sent")return "Enviado por você";
+  if(item.lastError)return "Erro no link — tente novamente";
+  if(item.affiliateUrl)return "Link pronto";
+  return "Aguardando gerar link";
+}
+function renderQueue(){
+  const waiting=offerQueue.find(item=>item.status==="awaiting_confirmation");
+  const sentCount=offerQueue.filter(item=>item.status==="sent").length;
+  const pendingCount=offerQueue.filter(item=>item.status!=="sent").length;
+  queueSummary.textContent=offerQueue.length+" item(ns) · "+sentCount+" enviado(s)";
+  processQueueButton.disabled=queueBusy||!!waiting||pendingCount===0;
+  processQueueButton.textContent=waiting?"Aguardando confirmação no WhatsApp":pendingCount?"Preparar próxima oferta":"Fila concluída";
+  confirmQueueButton.hidden=!waiting;
+  clearSentButton.hidden=sentCount===0;
+  queueList.replaceChildren();
+  if(!offerQueue.length){queueList.append(make("p","queue-empty","Adicione anúncios lidos à fila para gerar os links e preparar as ofertas."));return}
+  offerQueue.forEach(item=>{
+    const row=make("div","queue-entry");
+    const info=make("div");
+    info.append(make("strong","",item.title),make("small",item.lastError?"queue-error":"queue-status",queueStatus(item)));
+    const remove=make("button","queue-remove","Remover");remove.type="button";remove.disabled=item.status==="awaiting_confirmation";
+    remove.addEventListener("click",async()=>{offerQueue=offerQueue.filter(entry=>entry.id!==item.id);await persistQueue();renderQueue()});
+    row.append(info,remove);queueList.append(row);
+  });
+}
+async function enqueueItem(item,input){
+  const existing=offerQueue.find(entry=>entry.id===item.id);
+  if(existing){setStatus("Este anúncio já está na fila.");return}
+  offerQueue.push({...item,affiliateUrl:input.value.trim()||affiliateLinks[item.id]||"",status:"pending",lastError:""});
+  await persistQueue();renderQueue();setStatus("Anúncio adicionado à fila: "+item.title);
+}
+async function processNextQueueItem(){
+  if(queueBusy)return;
+  const awaiting=offerQueue.find(item=>item.status==="awaiting_confirmation");
+  if(awaiting){setStatus("Envie a oferta atual no WhatsApp e depois clique em “Confirmar envio e preparar próxima”.");return}
+  const item=offerQueue.find(entry=>entry.status!=="sent");
+  if(!item){setStatus("Todas as ofertas da fila foram concluídas.");renderQueue();return}
+  queueBusy=true;renderQueue();processQueueButton.textContent="Preparando oferta…";
+  try{
+    item.lastError="";
+    let affiliateUrl=item.affiliateUrl||affiliateLinks[item.id]||"";
+    if(!affiliateUrl){
+      const result=await chrome.runtime.sendMessage({type:"AIFILIADOS_BACKGROUND_GENERATE_LINK",productUrl:item.productUrl});
+      if(!result?.ok)throw new Error(result?.error||"O Gerador não retornou link.");
+      affiliateUrl=result.affiliateUrl;item.affiliateUrl=affiliateUrl;
+      affiliateLinks[item.id]=affiliateUrl;
+      await chrome.storage.local.set({[LINKS_KEY]:affiliateLinks});
+      await persistQueue();
+    }
+    await prepareAndOpen(item,affiliateUrl,processQueueButton);
+    item.status="awaiting_confirmation";item.openedAt=Date.now();await persistQueue();
+    setStatus("Oferta aberta no WhatsApp. Envie a mensagem e depois confirme aqui para continuar a fila.");
+  }catch(error){
+    item.status="pending";item.lastError=error?.message||"Falha ao preparar a oferta.";
+    await persistQueue();
+    setStatus(item.lastError+" Recarregue a página do Mercado Livre e tente novamente.",true);
+  }finally{queueBusy=false;renderQueue()}
 }
 function renderOffer(item){
   const card=make("article","offer");
@@ -100,30 +202,35 @@ function renderOffer(item){
   const info=make("div","offer-info");
   info.append(make("strong","offer-title",item.title),make("span","offer-price",money(item.price)),make("span","offer-category",item.category||""));
   const label=make("label","link-label","Link afiliado do anúncio");
-  const input=make("input","affiliate-input");input.type="url";input.placeholder="Será salvo aqui após gerar";input.value=affiliateLinks[item.id]||"";input.setAttribute("aria-label","Link afiliado de "+item.title);
+  const input=make("input","affiliate-input");input.type="url";input.placeholder="Gerado para este anúncio";input.value=affiliateLinks[item.id]||"";input.setAttribute("aria-label","Link afiliado de "+item.title);
   const actions=make("div","post-actions");
   const generateButton=make("button","generate-button","Gerar link ML");generateButton.type="button";generateButton.addEventListener("click",()=>generateOfficialLink(item,input,generateButton));
+  const queueButton=make("button","queue-add-button",offerQueue.some(entry=>entry.id===item.id)?"Na fila":"Adicionar à fila");queueButton.type="button";queueButton.disabled=offerQueue.some(entry=>entry.id===item.id);queueButton.addEventListener("click",()=>enqueueItem(item,input));
   const postButton=make("button","post-button","Arte + WhatsApp");postButton.type="button";postButton.addEventListener("click",()=>preparePost(item,input,postButton));
-  actions.append(generateButton,postButton);info.append(label,input,actions);card.append(info);return card;
+  actions.append(generateButton,queueButton,postButton);info.append(label,input,actions);card.append(info);return card;
 }
 loadButton.addEventListener("click",async()=>{
-  loadButton.disabled=true;resultsNode.replaceChildren();const category=categorySelect.value;status("Aplicando o filtro e lendo os anúncios da aba ativa…");
+  loadButton.disabled=true;resultsNode.replaceChildren();const category=categorySelect.value;persistSettings();setStatus("Aplicando o filtro e lendo os anúncios da aba ativa…");
   try{
     const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
     if(!tab?.id)throw new Error("Não encontrei uma aba ativa.");
     let result;
-    try{
-      result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category});
-    }catch{
-      await chrome.scripting.executeScript({target:{tabId:tab.id},files:["content.js"]});
-      result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category});
-    }
+    try{result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category})}
+    catch{await chrome.scripting.executeScript({target:{tabId:tab.id},files:["content.js"]});result=await chrome.tabs.sendMessage(tab.id,{type:"AIFILIADOS_READ_CATEGORY",category})}
     if(!result?.ok)throw new Error(result?.error||"Não consegui ler esta página.");
     const offers=result.offers||[];
-    if(!offers.length){status("A categoria foi aplicada, mas não encontrei cartões de oferta visíveis. Role a página e tente novamente.");return}
+    if(!offers.length){await chrome.storage.local.set({[OFFERS_KEY]:[]});setStatus("Categoria aplicada, mas não encontrei cartões visíveis. Role a página e tente novamente.");return}
+    await chrome.storage.local.set({[OFFERS_KEY]:offers});
     offers.forEach(item=>resultsNode.append(renderOffer(item)));
-    status(`${offers.length} oferta(s) lida(s) em “${category}”.`);
-  }catch(error){
-    status(error?.message||"Abra a página de Afiliados do Mercado Livre nesta aba e tente novamente.",true);
-  }finally{loadButton.disabled=false}
+    setStatus(offers.length+" oferta(s) lida(s) em “"+category+"”.");
+  }catch(error){setStatus((error?.message||"Abra a página de Afiliados do Mercado Livre e tente novamente.")+" Recarregue a página em caso de erro.",true)}
+  finally{loadButton.disabled=false}
 });
+processQueueButton.addEventListener("click",processNextQueueItem);
+confirmQueueButton.addEventListener("click",async()=>{
+  const item=offerQueue.find(entry=>entry.status==="awaiting_confirmation");
+  if(!item)return;
+  item.status="sent";item.sentAt=Date.now();await persistQueue();renderQueue();
+  await processNextQueueItem();
+});
+clearSentButton.addEventListener("click",async()=>{offerQueue=offerQueue.filter(item=>item.status!=="sent");await persistQueue();renderQueue();setStatus("Ofertas enviadas removidas da fila.")});

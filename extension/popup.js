@@ -57,7 +57,7 @@ async function preparePost(item,input,button){
   if(!affiliateUrl){status("Gere o link afiliado deste anúncio antes de preparar a postagem.",true);input.focus();return}
   let parsed;try{parsed=new URL(affiliateUrl)}catch{status("O link afiliado não parece uma URL válida.",true);input.focus();return}
   if(!["https:","http:"].includes(parsed.protocol)){status("Use um link que comece com https://.",true);input.focus();return}
-  const digits=recipientInput.value.replace(/\\D/g,"");
+  const digits=recipientInput.value.replace(/\D/g,"");
   if(digits.length<10||digits.length>15){status("Informe o WhatsApp de destino com código do país, DDD e número.",true);recipientInput.focus();return}
   if(shareBusy){status("Aguarde a oferta atual ser preparada antes de abrir outra.");return}
   shareBusy=true;button.disabled=true;

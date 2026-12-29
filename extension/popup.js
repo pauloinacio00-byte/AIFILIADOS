@@ -9,11 +9,15 @@ const categorySelect=document.querySelector("#category");
 const loadButton=document.querySelector("#load-button");
 const statusNode=document.querySelector("#status");
 const resultsNode=document.querySelector("#results");
+const recipientInput=document.querySelector("#recipient-number");
 const storageKey="affiliateLinks";
 let affiliateLinks={};
+let lastShareAt=0;
+let shareBusy=false;
 for(const name of categories){const option=document.createElement("option");option.value=name;option.textContent=name;categorySelect.append(option)}
 categorySelect.value="Recomendações";
-chrome.storage.local.get([storageKey],value=>affiliateLinks=value[storageKey]||{});
+chrome.storage.local.get([storageKey,"whatsappRecipient","lastShareAt"],value=>{affiliateLinks=value[storageKey]||{};recipientInput.value=value.whatsappRecipient||"";lastShareAt=Number(value.lastShareAt)||0});
+recipientInput.addEventListener("change",()=>chrome.storage.local.set({whatsappRecipient:recipientInput.value.trim()}));
 function status(message,error=false){statusNode.textContent=message;statusNode.classList.toggle("error",error)}
 function money(price){return typeof price==="number"?new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(price):String(price||"Preço na página")}
 function make(tag,className,text){const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el}
@@ -50,22 +54,32 @@ function shareCaption(item,url){
 }
 async function preparePost(item,input,button){
   const affiliateUrl=input.value.trim();
-  if(!affiliateUrl){status("Cole o link afiliado gerado no Mercado Livre para esta oferta.",true);input.focus();return}
-  let parsed;try{parsed=new URL(affiliateUrl)}catch{status("O link precisa ser uma URL válida.",true);input.focus();return}
+  if(!affiliateUrl){status("Gere o link afiliado deste anúncio antes de preparar a postagem.",true);input.focus();return}
+  let parsed;try{parsed=new URL(affiliateUrl)}catch{status("O link afiliado não parece uma URL válida.",true);input.focus();return}
   if(!["https:","http:"].includes(parsed.protocol)){status("Use um link que comece com https://.",true);input.focus();return}
-  affiliateLinks[item.id]=affiliateUrl;chrome.storage.local.set({[storageKey]:affiliateLinks});
-  button.disabled=true;button.textContent="Criando arte…";
+  const digits=recipientInput.value.replace(/\\D/g,"");
+  if(digits.length<10||digits.length>15){status("Informe o WhatsApp de destino com código do país, DDD e número.",true);recipientInput.focus();return}
+  if(shareBusy){status("Aguarde a oferta atual ser preparada antes de abrir outra.");return}
+  shareBusy=true;button.disabled=true;
   try{
+    const waitMs=Math.max(0,lastShareAt+10000-Date.now());
+    if(waitMs){
+      const finish=Date.now()+waitMs;
+      while(Date.now()<finish){const seconds=Math.ceil((finish-Date.now())/1000);button.textContent="Aguarde "+seconds+"s";status("Intervalo de 10 segundos entre ofertas para evitar abertura rápida de mensagens.");await new Promise(resolve=>setTimeout(resolve,Math.min(500,finish-Date.now())))}
+    }
+    affiliateLinks[item.id]=affiliateUrl;await chrome.storage.local.set({[storageKey]:affiliateLinks});
+    button.textContent="Criando arte…";
     const blob=await createArtwork(item);
     if(!blob)throw new Error("Não consegui gerar a imagem.");
     const objectUrl=URL.createObjectURL(blob);
     const download=make("a");download.href=objectUrl;download.download="oferta-"+String(item.id).replace(/[^a-z0-9_-]/gi,"-")+".png";download.click();
     setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
-    const whatsapp="https://wa.me/?text="+encodeURIComponent(shareCaption(item,affiliateUrl));
-    chrome.tabs.create({url:whatsapp});
-    status("Arte baixada e legenda aberta no WhatsApp. Anexe a imagem antes de enviar.");
+    const whatsapp="https://wa.me/"+digits+"?text="+encodeURIComponent(shareCaption(item,affiliateUrl));
+    await chrome.tabs.create({url:whatsapp});
+    lastShareAt=Date.now();await chrome.storage.local.set({lastShareAt});
+    status("Arte baixada e conversa aberta no WhatsApp. Anexe a imagem e confirme o envio.");
   }catch(error){status(error?.message||"Falha ao preparar a postagem.",true)}
-  finally{button.disabled=false;button.textContent="Arte + WhatsApp"}
+  finally{shareBusy=false;button.disabled=false;button.textContent="Arte + WhatsApp"}
 }
 async function generateOfficialLink(item,input,button){
   if(!item.productUrl||item.productUrl===location.href){status("Não encontrei o endereço do anúncio neste cartão. Abra o anúncio ou tente ler o cartão novamente.",true);return}

@@ -74,4 +74,4 @@ Adicionar autenticação, persistência e isolamento por usuário. Separar:
 
 ## Extensão Brave
 
-A extensão em `extension/` lê ofertas da Central de Afiliados aberta no Brave, aplica categorias, guarda preferências e anúncios, gera links por item e mantém uma fila de arte e conversas do WhatsApp com intervalo de 10 segundos. O usuário confirma cada envio. Consulte [extension/README.md](extension/README.md) para instalar e usar.
+A extensão em `extension/` lê ofertas da Central de Afiliados aberta no Brave, aplica categorias, guarda preferências e anúncios, gera links por item e permite selecionar anúncios individualmente ou em lote, mantém uma fila de links e conversas do WhatsApp com intervalo de 10 segundos. O usuário confirma cada envio. Consulte [extension/README.md](extension/README.md) para instalar e usar.

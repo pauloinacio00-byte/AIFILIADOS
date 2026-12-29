@@ -13,7 +13,7 @@ A extensão lê anúncios visíveis na Central de Afiliados do Mercado Livre, ap
 
 1. Faça login no Mercado Livre e abra a Central de Afiliados no Brave.
 2. Escolha uma categoria e clique em **Aplicar filtro e ler ofertas**. Categoria, telefone e anúncios carregados são restaurados quando o popup é reaberto.
-3. Clique em **Adicionar à fila** nos anúncios que quer divulgar.
+3. Marque os anúncios individualmente ou marque **Selecionar todos os anúncios carregados**; clique em **Adicionar selecionados à fila**.
 4. Clique em **Gerar links da fila**. A extensão envia cada URL separadamente ao Gerador oficial e salva o link junto ao anúncio correspondente.
 5. Informe o WhatsApp de destino no formato internacional (DDI + DDD + número). Clique em **Preparar próxima oferta no WhatsApp**. A extensão baixa uma arte quadrada com a melhor imagem disponível e abre a conversa com a legenda e o link.
 6. Envie a mensagem manualmente. Volte ao popup e clique em **Confirmar envio e preparar próxima** para avançar.

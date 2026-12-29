@@ -12,9 +12,9 @@
     <h1>Ofertas da sua página</h1>
     <p class="intro">Abra a Central de Afiliados do Mercado Livre nesta aba, escolha uma categoria e carregue os anúncios visíveis.</p>
     <section class="settings">
-      <label for="recipient-number">WhatsApp de destino</label>
-      <input id="recipient-number" type="tel" inputmode="numeric" placeholder="55 + DDD + número">
-      <small>Intervalo mínimo entre ofertas: 10 segundos. Você confirma cada envio no WhatsApp.</small>
+      <label for="recipient-number">WhatsApp de destino (DDI + DDD + número)</label>
+      <input id="recipient-number" type="tel" inputmode="numeric" placeholder="5511999999999">
+      <small>Intervalo mínimo: 10 segundos entre ofertas. Confirme cada envio no WhatsApp.</small>
     </section>
     <section class="filters">
       <label for="category">Categoria do Mercado Livre</label>
@@ -24,6 +24,15 @@
     <p class="help">A extensão usa a página já aberta no Brave. O link afiliado continua sendo gerado no Mercado Livre; cole-o na oferta para preparar a postagem.</p>
     <p id="status" class="status" role="status">Selecione uma categoria para começar.</p>
     <section id="results" aria-live="polite"></section>
+    <section class="queue-panel" aria-label="Fila de ofertas">
+      <div class="queue-heading"><h2>Fila de ofertas</h2><span id="queue-summary">0 itens</span></div>
+      <div class="queue-controls">
+        <button id="process-queue" type="button">Preparar próxima oferta</button>
+        <button id="confirm-queue-item" type="button" hidden>Confirmar envio e preparar próxima</button>
+        <button id="clear-sent" class="secondary" type="button" hidden>Limpar enviadas</button>
+      </div>
+      <div id="queue-list"></div>
+    </section>
   </main>
   <script src="popup.js"></script>
 </body>

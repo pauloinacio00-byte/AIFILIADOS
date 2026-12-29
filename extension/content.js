@@ -16,10 +16,11 @@ function imageOf(card){
 }
 function bestImageUrl(img){
   if(!img)return "";
-  const sources=[img.getAttribute("srcset"),...((img.closest("picture")&&[...img.closest("picture").querySelectorAll("source")].map(source=>source.getAttribute("srcset")))||[])].filter(Boolean);
-  const candidates=sources.flatMap(srcset=>srcset.split(",").map(part=>{
-    const match=part.trim().match(/^(\\S+)\\s+(\\d+(?:\\.\\d+)?)(w|x)$/);
-    return match?{url:match[1],score:Number(match[2])*(match[3]==="x"?10000:1)}:{url:part.trim().split(/\\s+/)[0],score:0};
+  const picture=img.closest("picture");
+  const sourceSets=[img.getAttribute("srcset"),...(picture?[...picture.querySelectorAll("source")].map(source=>source.getAttribute("srcset")):[])].filter(Boolean);
+  const candidates=sourceSets.flatMap(srcset=>srcset.split(",").map(part=>{
+    const match=part.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)(w|x)$/);
+    return match?{url:match[1],score:Number(match[2])*(match[3]==="x"?10000:1)}:{url:part.trim().split(/\s+/)[0],score:0};
   })).sort((a,b)=>b.score-a.score);
   return candidates[0]?.url||img.currentSrc||img.getAttribute("data-original")||img.getAttribute("data-src")||img.src||"";
 }
@@ -64,13 +65,13 @@ function generatedAffiliateLinks(){
   const links=[];
   for(const element of document.querySelectorAll("a[href],input,textarea")){
     const value=element.matches("a[href]")?element.href:element.value;
-    if(value&&/(?:meli\\.la|mercadolivre\\.com\\.br\\/sec\\/)/i.test(value))links.push(value.trim());
+    if(value&&/(?:meli\.la|mercadolivre\.com\.br\/sec\/)/i.test(value))links.push(value.trim());
   }
   const text=document.body?.innerText||"";
-  const matches=text.match(/(?:https?:\\/\\/)?(?:meli\\.la|mercadolivre\\.com\\.br\\/sec\\/)[^\\s"'<>]+/gi)||[];
+  const matches=text.match(/(?:https?:\/\/)?(?:meli\.la|mercadolivre\.com\.br\/sec\/)[^\s"'<>]+/gi)||[];
   return [...new Set([...links,...matches].map(value=>{
     const clean=value.replace(/[),.;]+$/,"");
-    return /^https?:\\/\\//i.test(clean)?clean:"https://"+clean;
+    return /^https?:\/\//i.test(clean)?clean:"https://"+clean;
   }))];
 }
 function setNativeValue(element,value){
@@ -80,7 +81,7 @@ function setNativeValue(element,value){
   element.dispatchEvent(new Event("change",{bubbles:true}));
 }
 async function generateAffiliateLink(productUrl){
-  if(!/mercadolivre\\.com(?:\\.br)?\\//i.test(productUrl))return {ok:false,error:"O anúncio não parece ser uma URL do Mercado Livre."};
+  if(!/mercadolivre\.com(?:\.br)?\//i.test(productUrl))return {ok:false,error:"O anúncio não parece ser uma URL do Mercado Livre."};
   const urlField=[...document.querySelectorAll("textarea,input")].find(el=>visible(el)&&(/url/i.test(el.getAttribute("placeholder")||"")||/url/i.test(el.closest("label")?.innerText||"")))||[...document.querySelectorAll("textarea")].find(visible);
   if(!urlField)return {ok:false,error:"Não encontrei o campo de URLs do Gerador. Confirme que a página do Gerador de links terminou de carregar."};
   const baseline=new Set(generatedAffiliateLinks());

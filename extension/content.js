@@ -28,7 +28,7 @@ function parseCard(card,category){
   const text=(card.innerText||"").replace(/\s+/g," ");
   const price=text.match(/R\s*\$\s*[\d.,]+/i)?.[0]||"Preço na página";
   const id=productLink?.href.match(/MLB[-_]?\d{6,}/i)?.[0]||productLink?.href||title;
-  return {id,title,price,imageUrl:image?.currentSrc||image?.src||"",productUrl:productLink?.href||location.href,category};
+  return {id,title,price,imageUrl:image?.currentSrc||image?.src||"",productUrl:productLink?.href||"",category};
 }
 function collectVisibleOffers(category){
   const shareControls=[...document.querySelectorAll("button,[role=button],a")].filter(el=>visible(el)&&/compartilhar/i.test(el.innerText||el.getAttribute("aria-label")||""));
